@@ -5,11 +5,11 @@ import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 
 interface WorkoutCardProps {
-    id: number;
+    id: string;
     name: string;
     date: string;
-    onView: (id: number) => void;
-    onDelete: (id: number) => void;
+    onView: (id: string) => void;
+    onDelete: (id: string) => void;
     isDeleting?: boolean;
 }
 

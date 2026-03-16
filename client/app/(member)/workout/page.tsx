@@ -1,39 +1,69 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { wgerApi, Workout, WorkoutDay, Setting, Exercise } from '@/lib/wgerApi';
+import { workoutApi, WorkoutPlanDocument, WorkoutDayDoc, ExerciseDoc } from '@/lib/workoutApi';
 import WorkoutCard from '@/components/workouts/WorkoutCard';
-import DaySection, { DaySetting } from '@/components/workouts/DaySection';
+import DaySection from '@/components/workouts/DaySection';
 import ExerciseBrowser from '@/components/workouts/ExerciseBrowser';
 import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
-import { Plus, ArrowLeft, Loader2, RefreshCcw } from 'lucide-react';
+import { Plus, ArrowLeft, Loader2, RefreshCcw, Save, Calendar } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export default function WorkoutsPage() {
+    // --- Recommended Templates --- //
+    const RECOMMENDED_WORKOUTS: Partial<WorkoutPlanDocument>[] = [
+        {
+            title: "Push Pull Legs",
+            weeks: 4,
+            notes: "A classic 3-day split focusing on push, pull, and leg muscles.",
+            days: [
+                { day: 1, title: "Push", exercises: [{ name: "barbell bench press", sets: 3, reps: "8-12", rest_s: 90 }, { name: "dumbbell lateral raise", sets: 3, reps: "10-15", rest_s: 60 }] },
+                { day: 2, title: "Pull", exercises: [{ name: "pull-up", sets: 3, reps: "8-12", rest_s: 90 }, { name: "dumbbell alternate bicep curl", sets: 3, reps: "10-12", rest_s: 60 }] },
+                { day: 3, title: "Legs", exercises: [{ name: "barbell squat", sets: 3, reps: "8-10", rest_s: 120 }, { name: "leg extension", sets: 3, reps: "12-15", rest_s: 60 }] }
+            ]
+        },
+        {
+            title: "Full Body Beginners",
+            weeks: 4,
+            notes: "Great for beginners to hit all major muscle groups 3 times a week.",
+            days: [
+                { day: 1, title: "Full Body A", exercises: [{ name: "barbell squat", sets: 3, reps: "8-10", rest_s: 90 }, { name: "barbell bench press", sets: 3, reps: "8-10", rest_s: 90 }] },
+                { day: 2, title: "Full Body B", exercises: [{ name: "dumbbell goblet squat", sets: 3, reps: "10-12", rest_s: 90 }, { name: "cable lat pulldown", sets: 3, reps: "10-12", rest_s: 90 }] }
+            ]
+        },
+        {
+            title: "Upper / Lower Split",
+            weeks: 4,
+            notes: "4-day split alternating between upper body and lower body workouts.",
+            days: [
+                { day: 1, title: "Upper Body", exercises: [{ name: "barbell bench press", sets: 3, reps: "8-10", rest_s: 90 }, { name: "barbell row", sets: 3, reps: "8-10", rest_s: 90 }] },
+                { day: 2, title: "Lower Body", exercises: [{ name: "barbell squat", sets: 3, reps: "8-10", rest_s: 90 }, { name: "romanian deadlift", sets: 3, reps: "8-10", rest_s: 90 }] }
+            ]
+        }
+    ];
+
     // --- View State --- //
     const [view, setView] = useState<'list' | 'detail'>('list');
-    const [selectedWorkout, setSelectedWorkout] = useState<Workout | null>(null);
+    const [selectedWorkout, setSelectedWorkout] = useState<WorkoutPlanDocument | null>(null);
 
     // --- Data State --- //
-    const [workouts, setWorkouts] = useState<Workout[]>([]);
-    const [days, setDays] = useState<WorkoutDay[]>([]);
-    const [settings, setSettings] = useState<Record<number, DaySetting[]>>({}); // dayId -> Settings
+    const [workouts, setWorkouts] = useState<WorkoutPlanDocument[]>([]);
 
     // --- UI State --- //
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
-    const [isDeletingWorkout, setIsDeletingWorkout] = useState<number | null>(null);
-    const [isDeletingDay, setIsDeletingDay] = useState<number | null>(null);
+    const [isDeletingWorkout, setIsDeletingWorkout] = useState<string | null>(null);
+    const [isSaving, setIsSaving] = useState(false);
 
     // --- Modal State --- //
     const [createModalOpen, setCreateModalOpen] = useState(false);
     const [newWorkoutName, setNewWorkoutName] = useState('');
 
     const [browserModalOpen, setBrowserModalOpen] = useState(false);
-    const [activeDayIdForExercise, setActiveDayIdForExercise] = useState<number | null>(null);
+    const [activeDayIndexForExercise, setActiveDayIndexForExercise] = useState<number | null>(null);
 
-    // Toast equivalent (simplified for this component, ideally use a context)
+    // Toast equivalent
     const [toast, setToast] = useState<{ message: string, type: 'success' | 'error' } | null>(null);
 
     const showToast = (message: string, type: 'success' | 'error' = 'success') => {
@@ -46,10 +76,10 @@ export default function WorkoutsPage() {
         try {
             setLoading(true);
             setError(null);
-            const res = await wgerApi.fetchWorkouts();
-            setWorkouts(res.results || []);
+            const plans = await workoutApi.fetchWorkouts();
+            setWorkouts(plans || []);
         } catch (err) {
-            setError('Failed to load workouts. Please check your API key.');
+            setError(err instanceof Error ? err.message : 'Failed to load workouts.');
             console.error(err);
         } finally {
             setLoading(false);
@@ -62,65 +92,40 @@ export default function WorkoutsPage() {
         }
     }, [view]);
 
-    // Load specific workout details (days and their exercises)
-    const loadWorkoutDetails = async (workout: Workout) => {
+    const loadWorkoutDetails = (workout: WorkoutPlanDocument) => {
+        // Since the entire plan is returned in the list response, we don't need another fetch!
+        setSelectedWorkout(JSON.parse(JSON.stringify(workout))); // Deep copy for editing
+        setView('detail');
+    };
+
+    // --- Global Save --- //
+    const saveWorkoutPlan = async () => {
+        if (!selectedWorkout) return;
         try {
-            setLoading(true);
-            setError(null);
-
-            const resDays = await wgerApi.fetchWorkoutDays(workout.id);
-            const fetchedDays = resDays.results || [];
-            setDays(fetchedDays);
-
-            // Fetch sets (exercises) for each day
-            const newSettings: Record<number, DaySetting[]> = {};
-
-            await Promise.all(
-                fetchedDays.map(async (day) => {
-                    const resSets = await wgerApi.fetchSetsForDay(day.id);
-                    const sets = resSets.results || [];
-
-                    // Hydrate sets with Exercise names (wger sets endpoint only gives ids)
-                    // For a production app, we might want to batch this or use a local cache
-                    const hydratedSets: DaySetting[] = await Promise.all(
-                        sets.map(async (s) => {
-                            try {
-                                // Fetch basic exercise info. Alternatively just show "Loading..." lazily in the card.
-                                const exId = Array.isArray(s.exercise) ? s.exercise[0] : s.exercise;
-                                const ex = await wgerApi.fetchExerciseById(exId);
-                                return {
-                                    id: s.id,
-                                    exercise: exId,
-                                    sets: s.sets || 0, // In wger, sets are nested or separate. Using a generic 'sets' for UI
-                                    exerciseName: ex.name,
-                                };
-                            } catch {
-                                const exId = Array.isArray(s.exercise) ? s.exercise[0] : s.exercise;
-                                return { id: s.id, exercise: exId, sets: 0, exerciseName: 'Unknown Exercise' };
-                            }
-                        })
-                    );
-
-                    newSettings[day.id] = hydratedSets;
-                })
-            );
-
-            setSettings(newSettings);
-            setSelectedWorkout(workout);
-            setView('detail');
+            setIsSaving(true);
+            const updated = await workoutApi.updateWorkout(selectedWorkout._id, {
+                title: selectedWorkout.title,
+                days: selectedWorkout.days,
+                notes: selectedWorkout.notes
+            });
+            setSelectedWorkout(updated);
+            showToast('Workout plan saved successfully!');
         } catch (err) {
-            setError('Failed to load workout details.');
-            showToast('Error loading details', 'error');
+            showToast('Failed to save workout plan', 'error');
         } finally {
-            setLoading(false);
+            setIsSaving(false);
         }
     };
 
-    // --- Handlers --- //
+    // --- List Handlers --- //
     const handleCreateWorkout = async () => {
         if (!newWorkoutName.trim()) return;
         try {
-            await wgerApi.createWorkout({ description: newWorkoutName });
+            await workoutApi.createWorkout({ 
+                title: newWorkoutName,
+                days: [],
+                weeks: 4
+            });
             showToast('Workout created successfully!');
             setCreateModalOpen(false);
             setNewWorkoutName('');
@@ -130,12 +135,22 @@ export default function WorkoutsPage() {
         }
     };
 
-    const handleDeleteWorkout = async (id: number) => {
+    const handleUseTemplate = async (template: Partial<WorkoutPlanDocument>) => {
+        try {
+            await workoutApi.createWorkout(template);
+            showToast('Template added to your workouts!');
+            loadWorkouts();
+        } catch (err) {
+            showToast('Failed to add template', 'error');
+        }
+    };
+
+    const handleDeleteWorkout = async (id: string) => {
         if (!confirm('Are you sure you want to delete this workout?')) return;
         try {
             setIsDeletingWorkout(id);
-            await wgerApi.deleteWorkout(id);
-            setWorkouts(w => w.filter(wk => wk.id !== id));
+            await workoutApi.deleteWorkout(id);
+            setWorkouts(w => w.filter(wk => wk._id !== id));
             showToast('Workout deleted');
         } catch (err) {
             showToast('Failed to delete workout', 'error');
@@ -144,83 +159,66 @@ export default function WorkoutsPage() {
         }
     };
 
-    const handleAddDay = async () => {
+    // --- Detail Handlers (Local State) --- //
+    // Changes are local until "Save" is clicked
+    const handleAddDay = () => {
         if (!selectedWorkout) return;
-        try {
-            const newDay = await wgerApi.createWorkoutDay({
-                training: selectedWorkout.id,
-                description: `Day ${days.length + 1}`
-            });
-            setDays([...days, newDay]);
-            setSettings({ ...settings, [newDay.id]: [] });
-            showToast('Day added');
-        } catch (err) {
-            showToast('Failed to add day', 'error');
-        }
+        const newDay: WorkoutDayDoc = {
+            day: selectedWorkout.days.length + 1,
+            title: `Day ${selectedWorkout.days.length + 1}`,
+            exercises: []
+        };
+        setSelectedWorkout({
+            ...selectedWorkout,
+            days: [...selectedWorkout.days, newDay]
+        });
     };
 
-    const handleDeleteDay = async (dayId: number) => {
-        try {
-            setIsDeletingDay(dayId);
-            await wgerApi.deleteWorkoutDay(dayId);
-            setDays(days.filter(d => d.id !== dayId));
-            const newSettings = { ...settings };
-            delete newSettings[dayId];
-            setSettings(newSettings);
-            showToast('Day deleted');
-        } catch (err) {
-            showToast('Failed to delete day', 'error');
-        } finally {
-            setIsDeletingDay(null);
-        }
+    const handleDeleteDay = (dayIndex: number) => {
+        if (!selectedWorkout) return;
+        const newDays = [...selectedWorkout.days];
+        newDays.splice(dayIndex, 1);
+        setSelectedWorkout({
+            ...selectedWorkout,
+            days: newDays
+        });
     };
 
-    const openExerciseBrowser = (dayId: number) => {
-        setActiveDayIdForExercise(dayId);
+    const openExerciseBrowser = (dayIndex: number) => {
+        setActiveDayIndexForExercise(dayIndex);
         setBrowserModalOpen(true);
     };
 
-    const handleAddExerciseToDay = async (exerciseId: number) => {
-        if (!activeDayIdForExercise) return;
-        try {
-            const newSet = await wgerApi.createSet({
-                day: activeDayIdForExercise,
-                exercise: [exerciseId],
-                sets: 3 // Default
-            });
+    const handleAddExerciseToDay = (exerciseName: string) => {
+        if (!selectedWorkout || activeDayIndexForExercise === null) return;
+        
+        const newExercise: ExerciseDoc = {
+            name: exerciseName,
+            sets: 3,
+            reps: "8-12",
+            rest_s: 60
+        };
 
-            const exDetails = await wgerApi.fetchExerciseById(exerciseId);
+        const newDays = [...selectedWorkout.days];
+        newDays[activeDayIndexForExercise].exercises.push(newExercise);
 
-            const hydratedSet: DaySetting = {
-                id: newSet.id,
-                exercise: exerciseId,
-                sets: 3,
-                exerciseName: exDetails.name
-            };
-
-            setSettings(prev => ({
-                ...prev,
-                [activeDayIdForExercise]: [...(prev[activeDayIdForExercise] || []), hydratedSet]
-            }));
-
-            setBrowserModalOpen(false);
-            showToast('Exercise added');
-        } catch (err) {
-            showToast('Failed to add exercise', 'error');
-        }
+        setSelectedWorkout({
+            ...selectedWorkout,
+            days: newDays
+        });
+        
+        setBrowserModalOpen(false);
+        showToast(`Added ${exerciseName}`);
     };
 
-    const handleRemoveExercise = async (setId: number, dayId: number) => {
-        try {
-            await wgerApi.deleteSet(setId);
-            setSettings(prev => ({
-                ...prev,
-                [dayId]: prev[dayId].filter(s => s.id !== setId)
-            }));
-            showToast('Removed exercise');
-        } catch (err) {
-            showToast('Failed to remove exercise', 'error');
-        }
+    const handleRemoveExercise = (dayIndex: number, exerciseIndex: number) => {
+        if (!selectedWorkout) return;
+        const newDays = [...selectedWorkout.days];
+        newDays[dayIndex].exercises.splice(exerciseIndex, 1);
+        setSelectedWorkout({
+            ...selectedWorkout,
+            days: newDays
+        });
     };
 
     // --- Views --- //
@@ -242,7 +240,7 @@ export default function WorkoutsPage() {
             </div>
 
             {error ? (
-                <div className="p-6 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-center">
+                <div className="p-6 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-center flex flex-col items-center">
                     <p>{error}</p>
                     <Button variant="outline" className="mt-4 border-red-500 text-red-400 hover:bg-red-500/10" onClick={loadWorkouts}>
                         <RefreshCcw size={16} className="mr-2" /> Retry
@@ -255,7 +253,7 @@ export default function WorkoutsPage() {
                     ))}
                 </div>
             ) : workouts.length === 0 ? (
-                <div className="py-20 text-center flex flex-col items-center justify-center bg-slate-900 border border-slate-800 rounded-3xl">
+                <div className="py-20 text-center flex flex-col items-center justify-center bg-slate-900 border border-slate-800 rounded-3xl shadow-xl">
                     <div className="w-20 h-20 rounded-full bg-cyan-500/10 flex items-center justify-center text-cyan-400 mb-6 border border-cyan-500/20">
                         <Plus size={32} />
                     </div>
@@ -267,17 +265,39 @@ export default function WorkoutsPage() {
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                     {workouts.map(workout => (
                         <WorkoutCard
-                            key={workout.id}
-                            id={workout.id}
-                            name={workout.description || `Workout ${workout.id}`}
-                            date={workout.creation_date}
+                            key={workout._id}
+                            id={workout._id}
+                            name={workout.title}
+                            date={workout.createdAt}
                             onView={() => loadWorkoutDetails(workout)}
                             onDelete={handleDeleteWorkout}
-                            isDeleting={isDeletingWorkout === workout.id}
+                            isDeleting={isDeletingWorkout === workout._id}
                         />
                     ))}
                 </div>
             )}
+
+            <div className="mt-16">
+                <h2 className="text-2xl font-bold text-slate-100 uppercase tracking-wider mb-6">Recommended <span className="text-cyan-400 neon-text">Templates</span></h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {RECOMMENDED_WORKOUTS.map(template => (
+                        <div key={template.title} className="bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-col justify-between hover:border-cyan-500/50 transition-colors shadow-lg">
+                            <div>
+                                <h3 className="text-xl font-bold text-slate-200">{template.title}</h3>
+                                <p className="text-slate-400 mt-2 text-sm">{template.notes}</p>
+                                <div className="mt-4 flex gap-2 flex-wrap">
+                                    {template?.days?.map((d, i) => (
+                                        <span key={i} className="text-xs px-2 py-1 rounded-md bg-slate-800 text-slate-300 border border-slate-700">{d.title}</span>
+                                    ))}
+                                </div>
+                            </div>
+                            <Button className="mt-6 w-full" variant="outline" onClick={() => handleUseTemplate(template)}>
+                                Add to My Workouts
+                            </Button>
+                        </div>
+                    ))}
+                </div>
+            </div>
         </motion.div>
     );
 
@@ -288,43 +308,51 @@ export default function WorkoutsPage() {
             exit={{ opacity: 0, x: -20 }}
             className="flex flex-col gap-6"
         >
-            <div className="flex gap-4 items-center">
-                <Button variant="ghost" className="px-3" onClick={() => setView('list')}>
-                    <ArrowLeft size={20} />
-                </Button>
-                <div>
-                    <h1 className="text-2xl font-bold text-slate-100">{selectedWorkout?.description || `Workout ${selectedWorkout?.id}`}</h1>
-                    <p className="text-slate-400 text-sm">Created {new Date(selectedWorkout?.creation_date || '').toLocaleDateString()}</p>
+            <div className="flex justify-between items-center">
+                <div className="flex gap-4 items-center">
+                    <Button variant="ghost" className="px-3" onClick={() => setView('list')}>
+                        <ArrowLeft size={20} />
+                    </Button>
+                    <div>
+                        <input 
+                            className="bg-transparent text-2xl font-bold text-slate-100 hover:bg-slate-800 focus:bg-slate-900 px-2 rounded-lg border border-transparent focus:border-cyan-500 outline-none transition-colors"
+                            value={selectedWorkout?.title || ''}
+                            onChange={(e) => selectedWorkout && setSelectedWorkout({...selectedWorkout, title: e.target.value})}
+                        />
+                        <p className="text-slate-400 text-sm pl-2">Created {new Date(selectedWorkout?.createdAt || '').toLocaleDateString()}</p>
+                    </div>
                 </div>
+                
+                <Button onClick={saveWorkoutPlan} loading={isSaving} className="shadow-[0_0_15px_rgba(184,255,60,0.3)]">
+                    <Save size={18} className="mr-2" /> Save Changes
+                </Button>
             </div>
 
             <div className="flex justify-between items-center mt-4">
                 <h2 className="text-lg font-semibold text-cyan-400 uppercase tracking-widest text-sm">Training Days</h2>
-                <Button variant="outline" size="sm" onClick={handleAddDay}>
+                <Button variant="outline" size="sm" onClick={handleAddDay} className="border-slate-700 hover:border-cyan-500 hover:text-cyan-400">
                     <Plus size={16} className="mr-2" /> Add Day
                 </Button>
             </div>
 
-            {loading ? (
-                <div className="flex justify-center p-12">
-                    <Loader2 size={40} className="text-cyan-500 animate-spin" />
-                </div>
-            ) : days.length === 0 ? (
-                <div className="py-12 text-center text-slate-500 glass-panel rounded-2xl border-dashed border-slate-700">
-                    No days configured. Add a day to start inserting exercises.
+            {(selectedWorkout?.days.length === 0) ? (
+                <div className="py-16 text-center text-slate-500 glass-panel rounded-2xl border-dashed border-slate-700 flex flex-col items-center">
+                    <div className="w-16 h-16 rounded-full bg-slate-800 flex items-center justify-center mb-4">
+                        <Calendar size={24} className="text-slate-400" />
+                    </div>
+                    <p>No days configured. Add a training day to start building your routine.</p>
                 </div>
             ) : (
                 <div className="flex flex-col gap-6">
-                    {days.map(day => (
+                    {selectedWorkout?.days.map((day, idx) => (
                         <DaySection
-                            key={day.id}
-                            id={day.id}
-                            description={day.description}
-                            settings={settings[day.id] || []}
-                            onAddExercise={() => openExerciseBrowser(day.id)}
-                            onRemoveExercise={(setId) => handleRemoveExercise(setId, day.id)}
+                            key={idx}
+                            dayIndex={idx}
+                            title={day.title}
+                            exercises={day.exercises}
+                            onAddExercise={openExerciseBrowser}
+                            onRemoveExercise={handleRemoveExercise}
                             onDeleteDay={handleDeleteDay}
-                            isDeletingDay={isDeletingDay === day.id}
                         />
                     ))}
                 </div>
@@ -341,7 +369,6 @@ export default function WorkoutsPage() {
             </div>
 
             {/* --- Modals --- */}
-
             <Modal open={createModalOpen} onClose={() => setCreateModalOpen(false)} title="Create New Workout">
                 <div className="flex flex-col gap-4">
                     <div>
