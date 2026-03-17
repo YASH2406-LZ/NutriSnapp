@@ -11,7 +11,6 @@ const pageTitles: Record<string, string> = {
     '/member/analyze': 'Analyze Meal',
     '/member/recipes': 'Recipes',
     '/member/workouts': 'Workouts',
-    '/member/physique': 'Physique AI',
     '/member/coach': 'AI Coach',
     '/member/profile': 'Profile',
     '/member/settings': 'Settings',

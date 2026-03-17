@@ -3,8 +3,8 @@ const mongoose = require('mongoose');
 const memberProfileSchema = new mongoose.Schema({
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     firstName: { type: String, required: true },
-    lastName: { type: String, required: true },
-    dob: { type: Date, required: true },
+    lastName: { type: String, default: '' },
+    dob: { type: Date },
     gender: { type: String, required: true },
     heightCm: { type: Number, required: true },
     weightKg: { type: Number, required: true },

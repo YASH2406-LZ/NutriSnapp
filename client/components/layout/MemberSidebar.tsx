@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { motion } from 'framer-motion';
 import {
-    LayoutDashboard, Scan, BookOpen, Dumbbell, Camera, MessageCircle,
+    LayoutDashboard, Scan, BookOpen, Dumbbell, MessageCircle,
     User, Settings, Zap, LogOut,
 } from 'lucide-react';
 import { signOut } from 'next-auth/react';
@@ -15,7 +15,6 @@ const navItems = [
     { href: '/member/analyze', icon: Scan, label: 'Analyze Meal' },
     { href: '/member/recipes', icon: BookOpen, label: 'Recipes' },
     { href: '/member/workouts', icon: Dumbbell, label: 'Workouts' },
-    { href: '/member/physique', icon: Camera, label: 'Physique AI' },
     { href: '/member/coach', icon: MessageCircle, label: 'AI Coach' },
 ];
 

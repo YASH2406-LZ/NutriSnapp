@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useSession } from "next-auth/react";
 import Link from "next/link";
 import {
   Camera, Activity, Zap, LayoutDashboard, Flame, Target,
@@ -54,6 +55,11 @@ function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  const { data: session } = useSession();
+  const isLoggedIn = !!session?.user;
+  const role = (session?.user as any)?.role;
+  const dashboardHref = role === "coach" ? "/coach/dashboard" : "/dashboard";
+
   useEffect(() => {
     const fn = () => setScrolled(window.scrollY > 20);
     window.addEventListener("scroll", fn);
@@ -92,18 +98,29 @@ function Navbar() {
 
         {/* CTA + mobile hamburger */}
         <div className="flex items-center gap-3">
-          <Link
-            href="/login"
-            className="hidden md:block text-sm text-slate-400 hover:text-white transition-colors font-medium"
-          >
-            Log in
-          </Link>
-          <Link
-            href="/register"
-            className="bg-[#B8FF3C] hover:bg-[#d4ff6e] text-[#0A0A0F] font-black text-sm px-5 py-2.5 rounded-lg transition-colors"
-          >
-            Get Started Free
-          </Link>
+          {isLoggedIn ? (
+            <Link
+              href={dashboardHref}
+              className="bg-[#B8FF3C] hover:bg-[#d4ff6e] text-[#0A0A0F] font-black text-sm px-5 py-2.5 rounded-lg transition-colors flex items-center gap-2"
+            >
+              Go to Dashboard <ArrowRight size={14} />
+            </Link>
+          ) : (
+            <>
+              <Link
+                href="/login"
+                className="hidden md:block text-sm text-slate-400 hover:text-white transition-colors font-medium"
+              >
+                Log in
+              </Link>
+              <Link
+                href="/register"
+                className="bg-[#B8FF3C] hover:bg-[#d4ff6e] text-[#0A0A0F] font-black text-sm px-5 py-2.5 rounded-lg transition-colors"
+              >
+                Get Started Free
+              </Link>
+            </>
+          )}
           <button
             onClick={() => setMobileOpen(!mobileOpen)}
             className="md:hidden text-white p-1"
@@ -126,12 +143,20 @@ function Navbar() {
             </button>
           ))}
           <div className="border-t border-white/5 pt-4 flex flex-col gap-3">
-            <Link href="/login" className="text-slate-300 text-sm font-bold hover:text-white transition-colors">
-              Log in
-            </Link>
-            <Link href="/register" className="bg-[#B8FF3C] text-[#0A0A0F] font-black text-sm px-4 py-2.5 rounded-lg transition-colors text-center">
-              Get Started Free
-            </Link>
+            {isLoggedIn ? (
+              <Link href={dashboardHref} className="bg-[#B8FF3C] text-[#0A0A0F] font-black text-sm px-4 py-2.5 rounded-lg transition-colors text-center flex items-center justify-center gap-2">
+                Go to Dashboard <ArrowRight size={14} />
+              </Link>
+            ) : (
+              <>
+                <Link href="/login" className="text-slate-300 text-sm font-bold hover:text-white transition-colors">
+                  Log in
+                </Link>
+                <Link href="/register" className="bg-[#B8FF3C] text-[#0A0A0F] font-black text-sm px-4 py-2.5 rounded-lg transition-colors text-center">
+                  Get Started Free
+                </Link>
+              </>
+            )}
           </div>
         </div>
       )}

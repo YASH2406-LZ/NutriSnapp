@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { usePathname } from "next/navigation";
-import { Zap, LayoutDashboard, Camera, BookOpen, Dumbbell, Eye, UserCircle, Settings, Bell, MessageCircle, LogOut, Menu, X, ChevronLeft } from "lucide-react";
+import { Zap, LayoutDashboard, Camera, BookOpen, Dumbbell, UserCircle, Settings, Bell, MessageCircle, LogOut, Menu, X, ChevronLeft } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
 import { useRemindersRunner } from "@/hooks/useRemindersRunner";
 import { useGlobalStore } from "@/store/useGlobalStore";
@@ -14,7 +14,6 @@ const NAV_MAIN = [
     { label: "Analyze Meal", icon: Camera, href: "/analyze-meal" },
     { label: "Recipes", icon: BookOpen, href: "/recipes" },
     { label: "Workouts", icon: Dumbbell, href: "/workout" },
-    { label: "Physique AI", icon: Eye, href: "/physique-ai" },
     { label: "AI Coach", icon: MessageCircle, href: "/coach" },
     { label: "Messages", icon: MessageCircle, href: "/messages" },
     { label: "Find a Coach", icon: UserCircle, href: "/find-coach" },

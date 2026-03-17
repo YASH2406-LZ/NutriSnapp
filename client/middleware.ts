@@ -11,7 +11,7 @@ export async function middleware(request: NextRequest) {
   });
 
   // Public paths that don't need auth
-  const publicPaths = ['/login', '/register', '/select-role', '/verify-email', '/forgot-password'];
+  const publicPaths = ['/', '/login', '/register', '/select-role', '/verify-email', '/forgot-password'];
   const isPublic = publicPaths.some(
     (path) => pathname === path || pathname.startsWith('/api/auth')
   );
@@ -46,16 +46,7 @@ export async function middleware(request: NextRequest) {
         return NextResponse.redirect(new URL('/select-role', request.url));
     }
 
-    // Redirect to role-specific dashboard if accessing root
-    if (pathname === '/') {
-      if (!role) {
-         return NextResponse.redirect(new URL('/select-role', request.url));
-      }
-      if (!onboardingComplete) {
-        return NextResponse.redirect(new URL(onboardingPath, request.url));
-      }
-      return NextResponse.redirect(new URL(dashboardPath, request.url));
-    }
+
 
     // Redirect logged-in users away from auth pages (login, register), but allow select-role if they have no role
     if (isPublic && pathname !== '/' && pathname !== '/select-role') {
