@@ -65,8 +65,10 @@ export async function middleware(request: NextRequest) {
     }
 
     // Role-based path protection (only if onboarding is complete & role is set)
+    // NOTE: /coach is the member's AI Coach chat page, so members CAN access it.
+    // Only block members from coach-role dashboard routes like /coach/dashboard, /coach/clients, etc.
     if (onboardingComplete && role) {
-        if (role === 'member' && pathname.startsWith('/coach')) {
+        if (role === 'member' && pathname.startsWith('/coach/')) {
             return NextResponse.redirect(new URL('/dashboard', request.url));
         }
 
